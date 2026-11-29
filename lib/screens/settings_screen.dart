@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../core/config/api_config.dart';
 import '../core/constants/app_colors.dart';
 import '../core/utils/localization.dart';
 import '../services/storage_service.dart';
@@ -25,6 +26,8 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   bool _autoSave = true;
   bool _aiSuggestions = true;
+  String _activeServerUrl = '';
+  bool? _isServerOnline;
   late String _currentLanguage;
   late ThemeMode _currentThemeMode;
 
@@ -39,11 +42,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _loadSettings() async {
     final auto = await StorageService.getAutoSave();
     final ai = await StorageService.getAiSuggestions();
+    final serverUrl = await ApiConfig.getBaseUrl();
+    final isOnline = await ApiConfig.testConnection(serverUrl);
 
     if (mounted) {
       setState(() {
         _autoSave = auto;
         _aiSuggestions = ai;
+        _activeServerUrl = serverUrl;
+        _isServerOnline = isOnline;
       });
     }
   }
@@ -227,6 +234,140 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  void _showServerConfigDialog() async {
+    final currentUrl = await ApiConfig.getBaseUrl();
+    final controller = TextEditingController(text: currentUrl);
+    bool isTesting = false;
+    String? statusMessage;
+    Color? statusColor;
+
+    if (!mounted) return;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Row(
+            children: [
+              const Icon(Icons.dns_rounded, color: AppColors.primary, size: 22),
+              const SizedBox(width: 8),
+              Text(
+                AppLocale.text(
+                  _currentLanguage,
+                  'Server Connection',
+                  'सर्वर कनेक्शन',
+                ),
+              ),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                AppLocale.text(
+                  _currentLanguage,
+                  'Configure the FastAPI backend URL (e.g. Render, Cloud Run, or local IP):',
+                  'FastAPI बैकएंड URL कॉन्फ़िगर करें (उदा. Render, Cloud Run, या स्थानीय IP):',
+                ),
+                style: const TextStyle(fontSize: 12),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: controller,
+                decoration: InputDecoration(
+                  labelText: AppLocale.text(_currentLanguage, 'Backend URL', 'बैकएंड URL'),
+                  hintText: 'https://likhai-api.onrender.com',
+                  border: const OutlineInputBorder(),
+                  isDense: true,
+                  prefixIcon: const Icon(Icons.link_rounded),
+                ),
+                keyboardType: TextInputType.url,
+              ),
+              if (statusMessage != null) ...[
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Icon(
+                      statusColor == AppColors.success
+                          ? Icons.check_circle_rounded
+                          : Icons.error_rounded,
+                      color: statusColor,
+                      size: 16,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        statusMessage!,
+                        style: TextStyle(color: statusColor, fontSize: 12, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () async {
+                await ApiConfig.resetBaseUrl();
+                final resetUrl = await ApiConfig.getBaseUrl();
+                controller.text = resetUrl;
+                setState(() => _activeServerUrl = resetUrl);
+                setDialogState(() {
+                  statusMessage = AppLocale.text(_currentLanguage, 'Reset to default', 'डिफ़ॉल्ट पर रीसेट किया गया');
+                  statusColor = Colors.grey;
+                });
+              },
+              child: Text(AppLocale.text(_currentLanguage, 'Reset', 'रीसेट')),
+            ),
+            TextButton(
+              onPressed: isTesting
+                  ? null
+                  : () async {
+                      setDialogState(() {
+                        isTesting = true;
+                        statusMessage = AppLocale.text(_currentLanguage, 'Testing connection...', 'परीक्षण जारी...');
+                        statusColor = Colors.orange;
+                      });
+                      final online = await ApiConfig.testConnection(controller.text.trim());
+                      setState(() => _isServerOnline = online);
+                      setDialogState(() {
+                        isTesting = false;
+                        if (online) {
+                          statusMessage = AppLocale.text(_currentLanguage, 'Connected successfully!', 'सफलतापूर्वक जुड़ा!');
+                          statusColor = AppColors.success;
+                        } else {
+                          statusMessage = AppLocale.text(_currentLanguage, 'Connection failed. Check URL.', 'कनेक्शन विफल। URL जांचें।');
+                          statusColor = AppColors.error;
+                        }
+                      });
+                    },
+              child: isTesting
+                  ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                  : Text(AppLocale.text(_currentLanguage, 'Test', 'परीक्षण')),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                final newUrl = controller.text.trim();
+                if (newUrl.isNotEmpty) {
+                  await ApiConfig.setBaseUrl(newUrl);
+                  final online = await ApiConfig.testConnection(newUrl);
+                  setState(() {
+                    _activeServerUrl = newUrl;
+                    _isServerOnline = online;
+                  });
+                }
+                if (ctx.mounted) Navigator.pop(ctx);
+              },
+              child: Text(AppLocale.text(_currentLanguage, 'Save', 'सहेजें')),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -329,6 +470,72 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         setState(() => _aiSuggestions = val);
                         StorageService.setAiSuggestions(val);
                       },
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 24),
+
+              // ---------------------------------------------
+              // Section: Backend Server Connection
+              // ---------------------------------------------
+              Text(
+                AppLocale.text(_currentLanguage, 'Backend & Cloud', 'बैकएंड और क्लाउड'),
+                style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.primary),
+              ),
+              const SizedBox(height: 10),
+              Card(
+                child: Column(
+                  children: [
+                    ListTile(
+                      leading: const Icon(Icons.cloud_sync_rounded, color: AppColors.primary),
+                      title: Text(AppLocale.text(_currentLanguage, 'Server Connection', 'सर्वर कनेक्शन')),
+                      subtitle: Text(
+                        _activeServerUrl.isNotEmpty ? _activeServerUrl : 'Resolving...',
+                        style: const TextStyle(fontSize: 12),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (_isServerOnline != null)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: _isServerOnline!
+                                    ? AppColors.success.withOpacity(0.12)
+                                    : AppColors.error.withOpacity(0.12),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.circle,
+                                    size: 8,
+                                    color: _isServerOnline! ? AppColors.success : AppColors.error,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    _isServerOnline!
+                                        ? AppLocale.text(_currentLanguage, 'Online', 'ऑनलाइन')
+                                        : AppLocale.text(_currentLanguage, 'Offline', 'ऑफ़लाइन'),
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                      color: _isServerOnline! ? AppColors.success : AppColors.error,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          const SizedBox(width: 6),
+                          const Icon(Icons.chevron_right_rounded, color: Colors.grey),
+                        ],
+                      ),
+                      onTap: _showServerConfigDialog,
                     ),
                   ],
                 ),
