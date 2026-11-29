@@ -1,0 +1,25 @@
+# Ignore backend from Vercel build (Backend is deployed separately via Docker on Render/Cloud Run)
+backend/
+likh_ai/
+
+# Ignore non-web platforms from Vercel deployment
+android/
+ios/
+linux/
+macos/
+windows/
+test/
+
+# Python artifacts
+.venv/
+venv/
+__pycache__/
+*.py
+*.pyc
+requirements.txt
+
+# Documentation & Git
+.git/
+.github/
+README.md
+VERCEL_DEPLOYMENT_GUIDE.md

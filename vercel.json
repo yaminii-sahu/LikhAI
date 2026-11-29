@@ -1,6 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "cleanUrls": true,
+  "installCommand": "echo 'Skipping serverless installs'",
   "buildCommand": "bash scripts/build_vercel.sh",
   "outputDirectory": "build/web",
   "framework": null,
