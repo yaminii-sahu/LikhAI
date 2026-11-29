@@ -24,6 +24,11 @@ class ApiConfig {
       return envUrl.trim().replaceAll(RegExp(r'/+$'), '');
     }
     if (kIsWeb) {
+      final origin = Uri.base.origin;
+      // When hosted on production web (e.g. Vercel / HTTPS), route through /api proxy
+      if (!origin.contains('localhost') && !origin.contains('127.0.0.1') && origin.isNotEmpty) {
+        return '$origin/api';
+      }
       return 'http://127.0.0.1:8000';
     }
     if (defaultTargetPlatform == TargetPlatform.android) {
@@ -54,13 +59,24 @@ class ApiConfig {
       return _cachedResolvedUrl!;
     }
 
-    // 4. For non-Android platforms, localhost is standard
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+    // 4. For Web
+    if (kIsWeb) {
+      final origin = Uri.base.origin;
+      if (!origin.contains('localhost') && !origin.contains('127.0.0.1') && origin.isNotEmpty) {
+        _cachedResolvedUrl = '$origin/api';
+        return _cachedResolvedUrl!;
+      }
       _cachedResolvedUrl = 'http://127.0.0.1:8000';
       return _cachedResolvedUrl!;
     }
 
-    // 5. On Android: Probe physical Wi-Fi LAN and reverse-tunneled localhost first
+    // 5. For desktop platforms (Windows, macOS, Linux)
+    if (defaultTargetPlatform != TargetPlatform.android) {
+      _cachedResolvedUrl = 'http://127.0.0.1:8000';
+      return _cachedResolvedUrl!;
+    }
+
+    // 6. On Android: Probe physical Wi-Fi LAN and reverse-tunneled localhost first
     final candidates = [
       'http://$devLanIp:8000',      // Physical device Wi-Fi LAN
       'http://127.0.0.1:8000',      // Reverse-tunneled ADB host port

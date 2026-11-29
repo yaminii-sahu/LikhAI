@@ -1,0 +1,16 @@
+version: '3.8'
+
+services:
+  likhai-backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: likhai-backend
+    ports:
+      - "8000:8000"
+    environment:
+      - PORT=8000
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+    volumes:
+      - ./uploads:/app/uploads
+    restart: unless-stopped

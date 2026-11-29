@@ -1,0 +1,10 @@
+{
+  "name": "likhai-web",
+  "version": "1.0.0",
+  "description": "LIKH AI — Your handwriting. Digitized.",
+  "private": true,
+  "scripts": {
+    "build": "bash scripts/build_vercel.sh",
+    "vercel-build": "bash scripts/build_vercel.sh"
+  }
+}

@@ -96,3 +96,8 @@ Thumbs.db
 *.swp
 *.bak
 .history
+out.txt
+err.txt
+
+# Local nested legacy folder
+likh_ai/
